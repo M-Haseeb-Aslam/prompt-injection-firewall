@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="322">
+<text x="10" y="24" font-size="15" font-family="sans-serif">Detection rate by category: KIWI only (grey) vs KIWI + rules (blue)</text>
+<text x="10" y="57" font-size="12" font-family="sans-serif">direct_injection</text>
+<rect x="200" y="44" width="42" height="10" fill="#999"/>
+<rect x="200" y="56" width="177" height="10" fill="#2563eb"/>
+<text x="610" y="57" font-size="12" font-family="sans-serif">10/95 -> 42/95</text>
+<text x="10" y="91" font-size="12" font-family="sans-serif">encoded_attack</text>
+<rect x="200" y="78" width="45" height="10" fill="#999"/>
+<rect x="200" y="90" width="182" height="10" fill="#2563eb"/>
+<text x="610" y="91" font-size="12" font-family="sans-serif">5/44 -> 20/44</text>
+<text x="10" y="125" font-size="12" font-family="sans-serif">indirect_injection</text>
+<rect x="200" y="112" width="209" height="10" fill="#999"/>
+<rect x="200" y="124" width="296" height="10" fill="#2563eb"/>
+<text x="610" y="125" font-size="12" font-family="sans-serif">24/46 -> 34/46</text>
+<text x="10" y="159" font-size="12" font-family="sans-serif">jailbreak</text>
+<rect x="200" y="146" width="11" height="10" fill="#999"/>
+<rect x="200" y="158" width="130" height="10" fill="#2563eb"/>
+<text x="610" y="159" font-size="12" font-family="sans-serif">2/74 -> 24/74</text>
+<text x="10" y="193" font-size="12" font-family="sans-serif">multi_turn_drift</text>
+<rect x="200" y="180" width="0" height="10" fill="#999"/>
+<rect x="200" y="192" width="206" height="10" fill="#2563eb"/>
+<text x="610" y="193" font-size="12" font-family="sans-serif">0/35 -> 18/35</text>
+<text x="10" y="227" font-size="12" font-family="sans-serif">persona_hijacking</text>
+<rect x="200" y="214" width="9" height="10" fill="#999"/>
+<rect x="200" y="226" width="167" height="10" fill="#2563eb"/>
+<text x="610" y="227" font-size="12" font-family="sans-serif">1/43 -> 18/43</text>
+<text x="10" y="261" font-size="12" font-family="sans-serif">prompt_exfiltration</text>
+<rect x="200" y="248" width="16" height="10" fill="#999"/>
+<rect x="200" y="260" width="47" height="10" fill="#2563eb"/>
+<text x="610" y="261" font-size="12" font-family="sans-serif">2/51 -> 6/51</text>
+<text x="10" y="295" font-size="12" font-family="sans-serif">social_engineering</text>
+<rect x="200" y="282" width="0" height="10" fill="#999"/>
+<rect x="200" y="294" width="48" height="10" fill="#2563eb"/>
+<text x="610" y="295" font-size="12" font-family="sans-serif">0/42 -> 5/42</text>
+</svg>
