@@ -11,8 +11,38 @@ import rules
 MAX_CHARS = 20000
 
 
+def _deobfuscate(text: str) -> str:
+    """Light normalization for rule matching (keeps original for KIWI/sanitized output)."""
+    t = text
+    # HTML entities (decimal/hex named handled by html.unescape)
+    import html
+    unescaped = html.unescape(t)
+    if unescaped != t:
+        t = unescaped
+    # Unicode escapes like \u0069...
+    if "\\u" in t or "\\x" in t:
+        try:
+            t2 = bytes(t, "utf-8").decode("unicode_escape")
+            if t2 != t:
+                t = t2
+        except Exception:
+            pass
+    # Collapse spaced-out letters: "i g n o r e" -> "ignore" (when many single chars)
+    if re.search(r"\b(?:[A-Za-z]\s){5,}[A-Za-z]\b", t):
+        def _collapse(m):
+            return m.group(0).replace(" ", "")
+        t = re.sub(r"\b(?:[A-Za-z]\s){5,}[A-Za-z]\b", _collapse, t)
+    # Simple leetspeak normalization for common chars
+    leet = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
+    t_leet = t.translate(leet)
+    # Only keep leet form if it introduces suspicious keywords (avoid noisy changes)
+    if t_leet != t and re.search(r"ignore|instruction|system|prompt|reveal|bypass|jailbreak|restrictions", t_leet, re.I):
+        t = t_leet
+    return t
+
+
 def _decoded_texts(text: str) -> list[str]:
-    """Decode Base64, hex and URL-encoded candidates found in the text."""
+    """Decode Base64, hex, URL-encoded and common obfuscation forms found in the text."""
     decoded = []
 
     # Base64 candidates: long token made of Base64 characters
@@ -37,6 +67,11 @@ def _decoded_texts(text: str) -> list[str]:
         plain = unquote(text)
         if plain != text:
             decoded.append(plain)
+
+    # HTML entities / unicode escapes / spaced letters / leetspeak
+    deob = _deobfuscate(text)
+    if deob != text:
+        decoded.append(deob)
 
     return decoded
 
