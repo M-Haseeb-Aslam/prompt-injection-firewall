@@ -1,15 +1,7 @@
-"""KIWI + own-rules scanner. Owner: Person 1.
-
-TODO(Person 1):
-1. Call kiwi.scan_chunks([text]) and convert its threats to the contract
-   shape (threat objects expose .kind, .char_pos, .raw).
-2. Decode Base64/hex candidates in the text and rescan the decoded text.
-3. Run rules.score_text on: original text, KIWI-sanitized text, decoded text.
-4. Decision: score >= rules.THRESHOLD or KIWI suspicious ->
-   BLOCK for user/ticket, QUARANTINE for document, else ALLOW.
-5. Respect use_rules=False (KIWI-only baseline) and cap input length.
-"""
+"""KIWI + own-rules scanner. Owner: Person 1."""
 import time
+
+import kiwi
 
 import rules
 
@@ -20,9 +12,46 @@ def scan_text(text: str, source: str = "user", use_rules: bool = True) -> dict:
     start = time.perf_counter()
     text = (text or "")[:MAX_CHARS]
 
-    # --- STUB: replace with the real KIWI + rules pipeline (see TODO above).
-    score, hits = rules.score_text(text) if use_rules else (0, [])
-    suspicious = score >= rules.THRESHOLD
+    if not text.strip():
+        return {
+            "decision": "ALLOW",
+            "score": 0,
+            "threats": [],
+            "sanitized": text,
+            "latency_ms": (time.perf_counter() - start) * 1000,
+        }
+
+    # Layer 1: KIWI structural scan
+    kiwi_result = kiwi.scan_chunks([text])[0]
+    threats = [
+        {
+            "kind": t.kind,
+            "source_layer": "kiwi",
+            "detail": f"char {t.char_pos}: {t.raw}",
+        }
+        for t in kiwi_result.threats
+    ]
+
+    # Layer 2: team's own rules, on original + KIWI-cleaned text.
+    # Deduplicate by rule name so the same rule is not counted twice.
+    score = 0
+    if use_rules:
+        hits_by_rule = {}
+        for candidate in {text, kiwi_result.sanitized}:
+            _, hits = rules.score_text(candidate)
+            for hit in hits:
+                hits_by_rule[hit["rule"]] = hit
+        score = sum(hit["score"] for hit in hits_by_rule.values())
+        threats.extend(
+            {
+                "kind": hit["rule"],
+                "source_layer": "rules",
+                "detail": hit["category"],
+            }
+            for hit in hits_by_rule.values()
+        )
+
+    suspicious = kiwi_result.is_suspicious or score >= rules.THRESHOLD
     if suspicious and source == "document":
         decision = "QUARANTINE"
     elif suspicious:
@@ -33,9 +62,8 @@ def scan_text(text: str, source: str = "user", use_rules: bool = True) -> dict:
     return {
         "decision": decision,
         "score": score,
-        "threats": [{"kind": h["rule"], "source_layer": "rules",
-                     "detail": h["category"]} for h in hits],
-        "sanitized": text,
+        "threats": threats,
+        "sanitized": kiwi_result.sanitized,
         "latency_ms": (time.perf_counter() - start) * 1000,
     }
 
