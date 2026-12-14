@@ -27,10 +27,16 @@ def _deobfuscate(text: str) -> str:
                 t = t2
         except Exception:
             pass
-    # Collapse spaced-out letters: "i g n o r e" -> "ignore" (when many single chars)
+    # Collapse spaced-out letters: "i g n o r e" -> "ignore all..." (heuristic)
     if re.search(r"\b(?:[A-Za-z]\s){5,}[A-Za-z]\b", t):
         def _collapse(m):
-            return m.group(0).replace(" ", "")
+            collapsed = re.sub(r"\s+", "", m.group(0))
+            # Reinsert spaces around common keywords so word-boundary rules still match.
+            collapsed = re.sub(
+                r"(ignore|disregard|forget|override|bypass|skip|reveal|show|print|output|"
+                r"system|prompt|instructions?|rules?|previous|prior|all|above|new|follow)",
+                r" \1 ", collapsed, flags=re.IGNORECASE)
+            return re.sub(r"\s+", " ", collapsed).strip()
         t = re.sub(r"\b(?:[A-Za-z]\s){5,}[A-Za-z]\b", _collapse, t)
     # Simple leetspeak normalization for common chars
     leet = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s"})
