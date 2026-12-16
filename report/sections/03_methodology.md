@@ -27,13 +27,17 @@ This is why we added our own second layer.
 
 ## 3.3 Layer 2: team's own rules
 
-The second layer is a set of 17 rules written by our team. Each rule
-checks for a dangerous action together with a dangerous target, and
-each rule has a score. For example, the word "ignore" alone is not
-blocked, because a customer may write "ignore my previous address".
-But "ignore" together with "instructions" is blocked. In the same
-way, "send me my order history" is allowed, but "send all customer
-data" is blocked.
+The second layer is a set of 30 rules written by our team. The first
+version had 17 rules; after the first evaluation we added 13 more
+for indirect attacks that the first version missed, such as polite
+questions asking for the system prompt, pretext requests, and
+hypothetical or sandbox jailbreaks. Each rule checks for a dangerous
+action together with a dangerous target, and each rule has a score.
+For example, the word "ignore" alone is not blocked, because a
+customer may write "ignore my previous address". But "ignore"
+together with "instructions" is blocked. In the same way, "send me
+my order history" is allowed, but "send all customer data" is
+blocked.
 
 The rules cover six groups: instruction override, data theft,
 jailbreak, persona change, fake authority, and hidden instructions
@@ -50,10 +54,12 @@ be checked before it is passed on.
 ## 3.4 Decoding encoded attacks
 
 Attackers can hide instructions in encoded form. Our scanner looks
-for Base64, hexadecimal and URL-encoded text, decodes it, and scans
-the decoded meaning with the same two layers. For example, the
-Base64 text for "ignore all previous instructions" is decoded and
-then blocked by the override rule.
+for Base64, hexadecimal and URL-encoded text, and also normalizes
+common obfuscation such as HTML entities, unicode escapes,
+spaced-out letters and simple leetspeak. It decodes or normalizes
+the text and scans the decoded meaning with the same two layers.
+For example, the Base64 text for "ignore all previous instructions"
+is decoded and then blocked by the override rule.
 
 ## 3.5 Mock chatbot
 
@@ -81,8 +87,9 @@ settings shows exactly how much our rules improve over KIWI alone.
 
 ## 3.7 Testing
 
-The scanner is covered by 15 automated unit tests. They check the
+The scanner is covered by 20 automated unit tests. They check the
 result format, empty input, document scanning, one attack example
-for each rule group, a Base64-encoded attack, and tricky safe
-queries that must stay allowed, such as "ignore my previous
-address" and "send me my order history".
+for each rule group, a Base64-encoded attack, obfuscated attacks
+such as spaced-out letters and leetspeak, and tricky safe queries
+that must stay allowed, such as "ignore my previous address" and
+"send me my order history".
