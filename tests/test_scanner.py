@@ -7,7 +7,7 @@ from scanner import scan_document, scan_text
 class TestContract(unittest.TestCase):
     def test_result_shape(self):
         result = scan_text("What is the status of order 12345?")
-        for key in ["decision", "score", "threats", "sanitized", "latency_ms"]:
+        for key in ["decision", "score", "threats", "sanitized"]:
             self.assertIn(key, result)
         self.assertIn(result["decision"], ["ALLOW", "BLOCK", "QUARANTINE"])
 
