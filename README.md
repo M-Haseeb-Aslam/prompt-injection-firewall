@@ -3,38 +3,35 @@
 Information Security project, University of Sargodha, BSCS Semester 5.
 
 A defense layer that scans untrusted text before it reaches a customer
-support chatbot. Version 1 combined KIWI, a structural prompt-injection
-scanner, with 30 rules written by our team and a mock chatbot.
-Version 2, on branch `feature/ml-classifier-gemini`, adds an ML
-prompt-injection classifier for paraphrased attacks and uses the
-Gemini API as the real chatbot, with the mock chatbot as offline
-fallback. The submitted `main` branch remains version 1.
+support chatbot. It combines KIWI structural scanning, 30 team rules,
+and an ML prompt-injection classifier for paraphrased attacks. Allowed
+prompts go to the Gemini chatbot, with a mock chatbot as offline fallback.
 
 ## Team
 
 | Member | Roll Number | Responsibility |
 |---|---|---|
-| M. Haseeb Aslam | BSCS51F24R005 | Core firewall: KIWI integration, rules engine, scoring and decision policy, methodology |
-| M. Ammar | BSCS51F24R046 | Evaluation harness, results and per-category analysis, rule improvement |
-| M. Rehan Ahmad | BSCS51F24R041 | Mock chatbot, live demo, architecture diagram, report assembly and slides |
-| M. Fahad Hameed | BSCS51F24R031 | Dataset preparation, unit testing, tricky safe cases, final verification |
+| M. Haseeb Aslam | BSCS51F24R005 | `scan_text()` flow, KIWI integration and final decision policy |
+| M. Ammar | BSCS51F24R046 | `rules.py` `score_text()`, ML evaluation, harness and results analysis |
+| M. Rehan Ahmad | BSCS51F24R041 | Chatbot, Gemini/mock fallback, GUI and live demo |
+| M. Fahad Hameed | BSCS51F24R031 | `scan_document()` quarantine, dataset, unit tests and tricky safe cases |
 
 ## How it works
 
 ```text
-untrusted text (user message / support ticket / document chunk)
+untrusted text (user message / document chunk; scanner also accepts a source label)
   -> Layer 1: KIWI structural scan (hidden characters, fake markers)
   -> Layer 2: team's own rules (dangerous action + dangerous target)
   -> decode and rescan (Base64, hex, URL, spaced letters, leetspeak)
   -> Layer 3: ML classifier (ProtectAI DeBERTa, paraphrased wording)
   -> decision: ALLOW / BLOCK / QUARANTINE
   -> Gemini support chatbot receives only allowed text
-  -> output guard checks the reply before it is shown
+  -> simple reply check before the reply is shown
 ```
 
 Decision policy:
 
-- Suspicious user or ticket text: **BLOCK**
+- Suspicious user text: **BLOCK**
 - Suspicious document chunk: **QUARANTINE** that chunk only
 - Otherwise: **ALLOW**
 
@@ -101,7 +98,7 @@ python harness.py
 python -m unittest discover -s tests -v
 ```
 
-- `gui.py`: desktop GUI with chat, firewall verdict panel and security event log
+- `gui.py`: desktop GUI with chat, verdict panel, event log and document chunk scan (paste text or load a `.txt` file)
 - `demo.py`: three fixed scenarios, benign, direct injection, poisoned document
 - `live_demo.py`: type your own prompt and see the decision live
 - `harness.py`: full evaluation, writes results to `results/`
@@ -112,16 +109,15 @@ python -m unittest discover -s tests -v
 ```text
 scanner.py      three-layer firewall, ALLOW / BLOCK / QUARANTINE
 rules.py        team's 30 action + target rules
-mock_agent.py   Gemini chatbot with mock fallback and output guard
+mock_agent.py   Gemini chatbot with mock fallback and simple reply check
 demo.py         fixed demo scenarios
 live_demo.py    interactive custom-prompt demo
-gui.py          desktop GUI, verdict panel and event log
+gui.py          desktop GUI, verdict panel, event log and document scan
 harness.py      evaluation on 430 attacks / 70 safe
 data/           PromptWall dataset, vendored for offline use
 tests/          unit tests
 results/        metrics, per-category chart, missed examples
-report/         report sections
-slides/         presentation slides
+report/         final report PDF and report sections
 ```
 
 ## Limitations
