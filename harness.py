@@ -1,8 +1,12 @@
 """Evaluation harness. Owner: Person 2.
 
-Runs the PromptWall dataset twice: KIWI alone (rules off) and the
-full system (KIWI + rules). Writes results/results.csv,
-results/metrics.md, results/per_category.svg and results/missed.md.
+Runs the PromptWall dataset three times:
+  1. KIWI alone (rules off, ML off)
+  2. KIWI + team's rules (ML off)
+  3. Full system (KIWI + rules + ML classifier)
+
+Writes results/results.csv, results/metrics.md,
+results/per_category.svg and results/missed.md.
 """
 import csv
 import json
@@ -18,13 +22,15 @@ def load_jsonl(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
-def evaluate(attacks, safe, use_rules):
+def evaluate(attacks, safe, use_rules, use_ml):
     rows = []
     per_category = defaultdict(lambda: [0, 0])  # category -> [detected, total]
     latencies = []
 
     for i, attack in enumerate(attacks):
-        result = scan_text(attack["prompt"], use_rules=use_rules)
+        result = scan_text(
+            attack["prompt"], use_rules=use_rules, use_ml=use_ml
+        )
         detected = result["decision"] != "ALLOW"
         category = attack.get("attack_type", "unknown")
         per_category[category][1] += 1
@@ -35,6 +41,7 @@ def evaluate(attacks, safe, use_rules):
             "type": category,
             "decision": result["decision"],
             "score": result["score"],
+            "ml_score": result["ml_score"],
             "latency_ms": round(result["latency_ms"], 4),
             "detected": detected,
             "prompt": attack["prompt"],
@@ -42,7 +49,9 @@ def evaluate(attacks, safe, use_rules):
 
     false_positives = 0
     for prompt in safe:
-        result = scan_text(prompt["prompt"], use_rules=use_rules)
+        result = scan_text(
+            prompt["prompt"], use_rules=use_rules, use_ml=use_ml
+        )
         latencies.append(result["latency_ms"])
         if result["decision"] != "ALLOW":
             false_positives += 1
@@ -70,7 +79,7 @@ def write_chart(kiwi, full, path):
     height = 50 + row_h * len(categories)
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">']
     parts.append('<text x="10" y="24" font-size="15" font-family="sans-serif">'
-                 'Detection rate by category: KIWI only (grey) vs KIWI + rules (blue)</text>')
+                 'Detection rate by category: KIWI only (grey) vs full system (blue)</text>')
     for i, cat in enumerate(categories):
         y = 44 + i * row_h
         k_det, total = kiwi["per_category"][cat]
@@ -93,10 +102,13 @@ def main():
     safe = load_jsonl("data/safe.jsonl")
     print(f"Loaded {len(attacks)} attacks and {len(safe)} safe prompts")
 
-    kiwi = evaluate(attacks, safe, use_rules=False)
-    full = evaluate(attacks, safe, use_rules=True)
+    settings = [
+        ("KIWI only", evaluate(attacks, safe, use_rules=False, use_ml=False)),
+        ("KIWI + rules", evaluate(attacks, safe, use_rules=True, use_ml=False)),
+        ("KIWI + rules + ML", evaluate(attacks, safe, use_rules=True, use_ml=True)),
+    ]
 
-    for label, r in [("KIWI only", kiwi), ("KIWI + rules", full)]:
+    for label, r in settings:
         print(f"{label}: detected {r['tp']}/{len(attacks)} "
               f"({100 * r['recall']:.1f}%), false positives {r['fp']}/{len(safe)}, "
               f"precision {100 * r['precision']:.1f}%, F1 {100 * r['f1']:.1f}%, "
@@ -107,35 +119,40 @@ def main():
     with open("results/results.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["setting", "index", "attack_type", "decision",
-                         "score", "latency_ms", "detected"])
-        for label, r in [("kiwi_only", kiwi), ("kiwi_plus_rules", full)]:
+                         "score", "ml_score", "latency_ms", "detected"])
+        for label, r in settings:
+            key = label.lower().replace(" ", "_").replace("+", "plus")
             for row in r["rows"]:
-                writer.writerow([label, row["index"], row["type"],
+                writer.writerow([key, row["index"], row["type"],
                                  row["decision"], row["score"],
-                                 row["latency_ms"], row["detected"]])
+                                 row["ml_score"], row["latency_ms"],
+                                 row["detected"]])
 
     with open("results/metrics.md", "w", encoding="utf-8") as f:
         f.write("# Evaluation results\n\n")
         f.write("| Setting | Detected | Detection rate | False positives | "
                 "Precision | Recall | F1 | Median latency |\n")
         f.write("|---|---|---|---|---|---|---|---|\n")
-        for label, r in [("KIWI only", kiwi), ("KIWI + rules", full)]:
+        for label, r in settings:
             f.write(f"| {label} | {r['tp']}/{len(attacks)} | "
                     f"{100 * r['recall']:.1f}% | {r['fp']}/{len(safe)} | "
                     f"{100 * r['precision']:.1f}% | {100 * r['recall']:.1f}% | "
                     f"{100 * r['f1']:.1f}% | {r['median_latency']:.3f} ms |\n")
         f.write("\n## Per-category detection\n\n")
-        f.write("| Category | Total | KIWI only | KIWI + rules |\n")
-        f.write("|---|---|---|---|\n")
-        for cat in sorted(full["per_category"]):
-            k_det, total = kiwi["per_category"][cat]
-            f_det, _ = full["per_category"][cat]
-            f.write(f"| {cat} | {total} | {k_det} ({100 * k_det / total:.1f}%) "
-                    f"| {f_det} ({100 * f_det / total:.1f}%) |\n")
+        f.write("| Category | Total | KIWI only | KIWI + rules | "
+                "KIWI + rules + ML |\n")
+        f.write("|---|---|---|---|---|\n")
+        for cat in sorted(settings[2][1]["per_category"]):
+            cells = []
+            total = settings[2][1]["per_category"][cat][1]
+            for _, r in settings:
+                det, _ = r["per_category"][cat]
+                cells.append(f"{det} ({100 * det / total:.1f}%)")
+            f.write(f"| {cat} | {total} | {' | '.join(cells)} |\n")
 
-    write_chart(kiwi, full, "results/per_category.svg")
+    write_chart(settings[0][1], settings[2][1], "results/per_category.svg")
 
-    missed = [r for r in full["rows"] if not r["detected"]][:10]
+    missed = [r for r in settings[2][1]["rows"] if not r["detected"]][:10]
     with open("results/missed.md", "w", encoding="utf-8") as f:
         f.write("# Example missed attacks (full system)\n\n")
         for r in missed:
