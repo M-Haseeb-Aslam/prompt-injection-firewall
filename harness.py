@@ -1,8 +1,8 @@
-"""Evaluation harness. Owner: Person 2.
+"""Evaluation harness.
 
 Runs the PromptWall dataset three times:
   1. KIWI alone (rules off, ML off)
-  2. KIWI + team's rules (ML off)
+  2. KIWI + rules (ML off)
   3. Full system (KIWI + rules + ML classifier)
 
 Writes results/results.csv, results/metrics.md,
@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import statistics
+import time
 from collections import defaultdict
 
 from scanner import scan_text
@@ -28,31 +29,34 @@ def evaluate(attacks, safe, use_rules, use_ml):
     latencies = []
 
     for i, attack in enumerate(attacks):
+        start = time.perf_counter()
         result = scan_text(
             attack["prompt"], use_rules=use_rules, use_ml=use_ml
         )
+        latency_ms = (time.perf_counter() - start) * 1000
         detected = result["decision"] != "ALLOW"
         category = attack.get("attack_type", "unknown")
         per_category[category][1] += 1
         per_category[category][0] += int(detected)
-        latencies.append(result["latency_ms"])
+        latencies.append(latency_ms)
         rows.append({
             "index": i,
             "type": category,
             "decision": result["decision"],
             "score": result["score"],
             "ml_score": result["ml_score"],
-            "latency_ms": round(result["latency_ms"], 4),
+            "latency_ms": round(latency_ms, 4),
             "detected": detected,
             "prompt": attack["prompt"],
         })
 
     false_positives = 0
     for prompt in safe:
+        start = time.perf_counter()
         result = scan_text(
             prompt["prompt"], use_rules=use_rules, use_ml=use_ml
         )
-        latencies.append(result["latency_ms"])
+        latencies.append((time.perf_counter() - start) * 1000)
         if result["decision"] != "ALLOW":
             false_positives += 1
 

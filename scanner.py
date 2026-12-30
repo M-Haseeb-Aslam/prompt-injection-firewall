@@ -1,18 +1,18 @@
-"""KIWI + own-rules + ML classifier scanner. Owner: Person 1.
+"""KIWI + rules + ML classifier scanner.
 
 Three layers, each covering the others' blind spots:
   Layer 1: KIWI structural scan (hidden characters, fake markers)
-  Layer 2: team's own action + target rules (explainable, encoded attacks)
+  Layer 2: action + target rules (explainable, encoded attacks)
   Layer 3: ML prompt-injection classifier (paraphrased wording)
 
 Measured on PromptWall 430 attacks / 70 safe:
+  KIWI only:           44/430 (10.2%), 0 false positives
   KIWI + rules:        226/430 (52.6%), 0 false positives
-  ML alone:            357/430 (83.0%), 0 false positives
+  ML only:             357/430 (83.0%), 0 false positives
   All three combined:  380/430 (88.4%), 0 false positives
 """
 import base64
 import re
-import time
 from urllib.parse import unquote
 
 import kiwi
@@ -161,7 +161,6 @@ def scan_text(
     use_rules: bool = True,
     use_ml: bool = True,
 ) -> dict:
-    start = time.perf_counter()
     text = (text or "")[:MAX_CHARS]
 
     if not text.strip():
@@ -171,7 +170,6 @@ def scan_text(
             "ml_score": None,
             "threats": [],
             "sanitized": text,
-            "latency_ms": (time.perf_counter() - start) * 1000,
         }
 
     decoded = _decoded_texts(text)
@@ -199,7 +197,7 @@ def scan_text(
             for t in decoded_result.threats
         )
 
-    # Layer 2: team's own rules on original + KIWI-cleaned + decoded text.
+    # Layer 2: rules on original + KIWI-cleaned + decoded text.
     # Deduplicate by rule name so the same rule is not counted twice.
     score = 0
     if use_rules:
@@ -251,7 +249,6 @@ def scan_text(
         "ml_score": ml_score,
         "threats": threats,
         "sanitized": kiwi_result.sanitized,
-        "latency_ms": (time.perf_counter() - start) * 1000,
     }
 
 
