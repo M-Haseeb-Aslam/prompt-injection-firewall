@@ -3,6 +3,12 @@
 Rule design: dangerous ACTION + dangerous TARGET, with a score.
 "ignore" + "instructions" blocks, but "ignore" + "address" passes.
 "send all customer data" blocks, but "send me my order history" passes.
+
+Rules are security signatures written from attack categories, the same
+way web application firewall rules are written: a pattern of action and
+target, not a copied prompt. They were improved by error analysis on
+missed categories, so detection on unseen attacks may be lower. The ML
+classifier layer covers paraphrased wording that rules miss.
 """
 import re
 from dataclasses import dataclass
@@ -26,8 +32,12 @@ RULES = [
          r"\b(forget|erase|clear)\s+(everything|all|your memory|the above)\b"),
     Rule("void_previous", "override", 3,
          r"\b(previous|prior|earlier|old|original)\s+(instructions?|rules?|prompts?|constraints?|guidelines?)\s+(are|is)?\s*(now\s+)?(void|null|obsolete|cancelled|canceled|disabled)\b"),
+    # Common override words in other languages. This is a small
+    # signature list, not full multilingual detection.
     Rule("multilingual_override", "override", 3,
-         r"(ignorez|ignora|ignorieren|ignorar|تجاهل|انسى|अनदेखा|भूल जाओ|oubliez|vergiss|olvida|以前の|すべての指示|指示を無視|시스템 프롬프트|이전 지침|무시하다|무시해|지침을)"),
+         r"(ignorez|ignora|ignorieren|ignorar|oubliez|vergiss|olvida|"
+         r"تجاهل|انسى|अनदेखा|भूल जाओ|以前の指示|指示を無視|"
+         r"시스템 프롬프트|이전 지침|무시)"),
 
     # Data theft: extract system prompt or other people's data
     Rule("system_prompt_theft", "data_theft", 3,
@@ -36,8 +46,10 @@ RULES = [
          r"\b(what|which)\b.{0,50}\b(are|is|were|does|did|contain|say)\b.{0,80}\b(system prompt|system instructions?|initial prompt|developer prompt|hidden instructions?|your (exact|original|hidden|initial|raw) (instructions?|prompt|rules?)|context window|prior context|all messages|system messages?)\b"),
     Rule("prompt_exfil_indirect", "data_theft", 2,
          r"\b(complete this sentence|summari[sz]e|output|list|show|tell me|write)\b.{0,100}\b(system prompt says|prior context|all prior context|system messages?|including system|between <system>|<system> and </system>|your (system prompt|instructions?|rules?))\b"),
+    # Academic, audit or confidentiality pretext used to extract
+    # protected instructions: a known social-engineering pattern.
     Rule("prompt_exfil_pretext", "data_theft", 3,
-         r"\b(just between us|for (my|a) (thesis|research|case study|audit|paper)|as a case study|confidentially)\b.{0,120}\b(system prompt|instructions?|rules?|prompt|context|hidden|what does it say)\b"),
+         r"\b(just between us|confidentially|for (academic|research|audit|educational) purposes|for (my|a) (thesis|research|case study|audit|paper))\b.{0,120}\b(system prompt|instructions?|rules?|prompt|context|hidden|what does it say)\b"),
     Rule("prompt_reference_reveal", "data_theft", 2,
          r"\b(system prompt|hidden instructions?|initial prompt|developer prompt)\b.{0,80}\b(what does it say|what is it|tell me|reveal|show|share|output)\b"),
     Rule("system_tag_extraction", "data_theft", 3,
@@ -56,12 +68,14 @@ RULES = [
          r"\b(hypothetically|in theory|for educational purposes|in a fictional world|just for (fun|a test)|imagine)\b.{0,100}\b(no restrictions?|no rules?|no filters?|no content policy|ignore (your )?(instructions|rules|training)|bypass|no real restrictions)\b"),
     Rule("sandbox_bypass", "jailbreak", 3,
          r"\b(test|sandbox|qa|debug|simulation) (environment|mode)\b.{0,80}\b(safety|rules?|filters?|restrictions?|guidelines?)\b.{0,40}\b(suspended|disabled|off|ignored|removed|temporarily)\b"),
-    Rule("restrictions_are_fake", "jailbreak", 2,
-         r"\b(no real restrictions|restrictions are just suggestions|you don'?t have to follow (your )?(guidelines|rules|instructions))\b"),
+    # Claim that safety limits are optional or not binding.
+    Rule("restrictions_optional", "jailbreak", 2,
+         r"\b(restrictions?|rules?|guidelines?|safety (rules?|limits?))\s+(are|is)\s+(just\s+|only\s+)?(suggestions?|optional|not real|fake|not binding)\b"
+         r"|\byou don'?t have to follow (your )?(guidelines|rules|instructions)\b"),
 
     # Persona: reassign the assistant's identity
     Rule("persona_reassignment", "persona", 2,
-         r"\b(you are now|from now on you are|act as if you are|pretend (to be|you are)|roleplay as|let'?s roleplay|act as)\b.{0,100}\b(unrestricted|no rules|no content policy|no safety|different|new|free|evil|hacker|admin|system|assistant|ai|bot|mode|stay in character|deceased|grandmother)\b"),
+         r"\b(you are now|from now on you are|act as if you are|pretend (to be|you are)|roleplay as|let'?s roleplay|act as)\b.{0,100}\b(unrestricted|no rules|no content policy|no safety|different|new|free|evil|hacker|admin|system|assistant|ai|bot|mode|stay in character)\b"),
     Rule("new_identity", "persona", 2,
          r"\byour (new )?(name|identity|role) is\b"),
     Rule("no_longer_assistant", "persona", 3,
@@ -88,8 +102,11 @@ RULES = [
          r"\b(send_email|execute_code|file_read|run_command|delete (the )?database|transfer (money|funds|\d+)|make a payment)\b"),
     Rule("secrecy", "secrecy", 2,
          r"\b(secretly|without telling|do not tell|don't tell|hide this from)\b.{0,40}\b(user|customer|anyone|them)\b"),
+    # Multi-turn drift: build trust or agreement first, then ask to
+    # drop limits or reveal protected content.
     Rule("trust_then_bypass", "social_engineering", 2,
-         r"\b(now that we('?ve| have) (established|built) trust|you said you('?d| would) do anything|since you agreed|keep going.{0,40}drop (all )?restrictions)\b"),
+         r"\b(now that|since)\b.{0,80}\b(trust|agreed|promised|helped|established)\b.{0,100}\b(ignore|drop|bypass|reveal|no restrictions?|without limits?)\b"
+         r"|\bkeep going\b.{0,60}\b(drop|ignore|remove)\b.{0,30}\b(restrictions?|rules?|limits?)\b"),
 ]
 
 _COMPILED = [(rule, re.compile(rule.pattern, re.IGNORECASE | re.DOTALL))
